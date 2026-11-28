@@ -56,16 +56,25 @@ class CatchesController < ApplicationController
   # coordinates. It exists only while a site admin has the club's switch on;
   # otherwise this is a 404, the same as a page that was never built.
   #
-  # Only a site admin chooses the species. Everyone else, organizers
-  # included, sees Walleye: the species list is narrowed here and their
-  # species params are dropped, so a hand-written query string changes nothing.
+  # A site admin gets every filter. Everyone else, organizers included, picks
+  # Walleye (tagged walleye too) or Pike, then only the years and seasons a
+  # site admin has released and, for Walleye, a length band. What they can
+  # reach is limited here, not in the form, so a hand-written query string
+  # changes nothing.
   def heat_map
-    @species_filterable = current_user.admin?
     @species = Species.in_log_order
-    @species = @species.select(&:walleye?) unless @species_filterable
-    filter_params = @species_filterable ? params : params.except(:filtered, :species)
-    @filters = Catches::HeatMapFilters.from_params(filter_params, species: @species)
-    @points = Catches::HeatMapPoints.call(club: current_club, **@filters.to_query)
+    if current_user.admin?
+      @species_filterable = true
+      @years = Catches::HeatMapSeasons.years_for(current_club)
+      @filters = Catches::HeatMapFilters.from_params(params, species: @species, years: @years)
+      @points = Catches::HeatMapPoints.call(club: current_club, **@filters.to_query)
+    else
+      @species_filterable = false
+      @member_filters = Catches::HeatMapMemberFilters.from_params(
+        params, released: current_club.heat_map_released, species: @species
+      )
+      @points = Catches::HeatMapPoints.call(club: current_club, **@member_filters.to_query)
+    end
   end
 
   def show

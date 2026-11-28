@@ -19,11 +19,19 @@ class HeatMapSystemTest < ApplicationSystemTestCase
     @angler = create(:user, club: @club)
     @walleye = create(:species, name: "Walleye")
     @pike = create(:species, name: "Pike")
+    # Members only see released seasons. Release them all, and date catches
+    # ten days back, stepping out of April (which belongs to no season).
+    this_year = Date.current.year
+    ((this_year - 1)..(this_year + 1)).each do |year|
+      Catches::HeatMapSeasons::SEASONS.each { |season| @club.heat_map_releases.create!(year: year, season: season) }
+    end
+    @caught_on = 10.days.ago.to_date
+    @caught_on -= 1 while @caught_on.month == 4
   end
 
   def log_catch(**overrides)
     attrs = { user: @angler, species: @walleye, length_inches: 20, status: :synced,
-              latitude: 49.76, longitude: -95.19, captured_at_device: 10.days.ago }.merge(overrides)
+              latitude: 49.76, longitude: -95.19, captured_at_device: @caught_on.in_time_zone.change(hour: 12) }.merge(overrides)
     create(:catch, **attrs)
   end
 
@@ -40,7 +48,7 @@ class HeatMapSystemTest < ApplicationSystemTestCase
     flunk "the heat canvas never painted"
   end
 
-  test "a member's map draws heat for Walleye only, with no species boxes" do
+  test "a member's map draws heat for Walleye, switches to Pike with one button, and narrows by length" do
     3.times { |i| log_catch(species: @walleye, latitude: 49.76 + i * 0.002) }
     2.times { |i| log_catch(species: @pike, latitude: 49.70 + i * 0.002) }
 
@@ -49,11 +57,19 @@ class HeatMapSystemTest < ApplicationSystemTestCase
     click_link "Club heat map"
 
     assert_text "Showing 3 catches"
-    assert_text "Showing Walleye"
     assert_no_field "Pike"
     wait_for_heat("#heat-map")
 
-    fill_in "Min length (in)", with: "30"
+    click_button "Pike"
+
+    assert_text "Showing 2 catches"
+    assert_no_field "45 – 55 cm"
+    wait_for_heat("#heat-map")
+
+    click_button "Walleye"
+
+    assert_text "Showing 3 catches"
+    uncheck "45 – 55 cm"
     click_button "Update map"
 
     assert_text "Showing 0 catches"
@@ -86,7 +102,7 @@ class HeatMapSystemTest < ApplicationSystemTestCase
     visit heat_map_catches_path
     wait_for_heat("#heat-map")
 
-    click_button "Select none"
+    within(:fieldset, "Species") { click_button "Select none" }
     click_button "Update map"
 
     assert_text "No catches match these filters."

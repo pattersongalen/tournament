@@ -38,7 +38,49 @@ class Catches::HeatMapFiltersTest < ActiveSupport::TestCase
     f = filters(filtered: "1", species: [@pike.id.to_s], min_length: "18")
 
     assert_equal({ species_ids: [@pike.id], min_length: 18.0, max_length: nil,
-                   from: Date.new(2025, 9, 27), to: TODAY }, f.to_query)
+                   from: Date.new(2025, 9, 27), to: TODAY, periods: nil, length_bands: nil }, f.to_query)
+  end
+
+  def years_filters(params, available_years = [2026, 2027])
+    Catches::HeatMapFilters.from_params(ActionController::Parameters.new(params), species: @species,
+                                                                                   today: TODAY, years: available_years)
+  end
+
+  test "years, seasons and bands: all on for a first visit, and ticking everything is no restriction" do
+    f = years_filters({})
+    assert_equal [2026, 2027], f.years
+    assert_equal Catches::HeatMapSeasons::SEASONS, f.seasons
+    assert_equal Catches::HeatMapLengthBands::KEYS, f.bands
+    assert_nil f.to_query[:periods], "April catches stay in"
+    assert_nil f.to_query[:length_bands]
+
+    ticked = years_filters(filtered: "1", years: ["", "2026", "2027"], seasons: ["", "spring", "summer", "fall", "ice"],
+                           lengths: [""] + Catches::HeatMapLengthBands::KEYS)
+    assert_nil ticked.to_query[:periods]
+  end
+
+  test "years and seasons combine into one period for each ticked pair" do
+    f = years_filters(filtered: "1", years: ["", "2026"], seasons: ["", "spring", "ice"])
+
+    assert_equal [Date.new(2026, 5, 1)..Date.new(2026, 6, 30), Date.new(2026, 12, 1)..Date.new(2027, 3, 31)],
+                 f.to_query[:periods]
+  end
+
+  test "unticking every year, season or band shows none; a list left out shows all" do
+    assert_equal [], years_filters(filtered: "1", years: [""]).to_query[:periods]
+    assert_equal [], years_filters(filtered: "1", seasons: [""]).to_query[:periods]
+    assert_equal [], years_filters(filtered: "1", lengths: [""]).to_query[:length_bands]
+
+    assert_nil years_filters(filtered: "1", species: [@pike.id.to_s]).to_query[:periods]
+    assert_nil years_filters(filtered: "1", species: [@pike.id.to_s]).to_query[:length_bands]
+  end
+
+  test "a length band query lists just the ticked bands, and junk is dropped" do
+    f = years_filters(filtered: "1", lengths: ["", "45_55", "over_61", "banana", "-1"])
+    assert_equal %w[45_55 over_61], f.to_query[:length_bands]
+
+    junk = years_filters(filtered: "1", years: ["banana", "1999", "2026"], seasons: ["banana", "spring"])
+    assert_equal [Date.new(2026, 5, 1)..Date.new(2026, 6, 30)], junk.to_query[:periods]
   end
 
   test "species: unticking everything shows none; an unfiltered visit shows all" do
@@ -106,6 +148,11 @@ class Catches::HeatMapFiltersTest < ActiveSupport::TestCase
     assert_nil f.max_length
     assert_equal Date.new(2025, 9, 27), f.from
     assert_equal TODAY, f.to
+
+    wrong = years_filters(filtered: "1", years: "2026", seasons: { a: "spring" }, lengths: "under_45")
+    assert_equal [], wrong.years
+    assert_equal [], wrong.seasons
+    assert_equal [], wrong.bands
   end
 
   test "a plain hash with symbol keys works like request params" do

@@ -2,8 +2,12 @@ require "test_helper"
 
 class Admin::Clubs::HeatMapsControllerTest < ActionDispatch::IntegrationTest
   setup do
+    # Early summer 2026: "10 days ago" below is in spring 2026, which is
+    # released unless a test says otherwise.
+    travel_to Time.zone.local(2026, 7, 1, 12)
     @admin = create(:user, club: create(:club, name: "Admin Home FC"), admin: true)
     @club = create(:club, name: "Target FC")
+    @club.heat_map_releases.create!(year: 2026, season: :spring)
     @angler = create(:user, club: @club, name: "Secretive Sam")
     @walleye = create(:species, name: "Walleye")
   end
@@ -111,9 +115,10 @@ class Admin::Clubs::HeatMapsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 25, options["radius"]
   end
 
-  test "the preview carries this club's catches from the last 12 months, as coordinates only" do
+  test "the preview carries this club's released-season catches, as coordinates only" do
     caught = log_catch(latitude: 49.5, longitude: -95.5, note: "UNIQUE-NOTE-TEXT")
-    log_catch(latitude: 48.0, longitude: -94.0, captured_at_device: 13.months.ago)
+    log_catch(latitude: 48.0, longitude: -94.0, captured_at_device: Time.zone.local(2026, 7, 10))  # summer, unreleased
+    log_catch(latitude: 46.0, longitude: -92.0, captured_at_device: Time.zone.local(2026, 4, 20))  # April
     log_catch(latitude: 47.0, longitude: -93.0, status: :disqualified)
     other_club = create(:club)
     log_catch(user: create(:user, club: other_club), latitude: 10.0, longitude: 10.0)
@@ -123,14 +128,15 @@ class Admin::Clubs::HeatMapsControllerTest < ActionDispatch::IntegrationTest
 
     preview = css_select("#heat-map-preview").first
     assert_equal [[49.5, -95.5]], JSON.parse(preview["data-heat-map-points-value"])
-    assert_equal "This club has no catches with GPS yet.", preview["data-heat-map-empty-value"]
+    assert_equal "No catches to show yet. Release a season above once it has catches with GPS.",
+                 preview["data-heat-map-empty-value"]
     assert_not_includes response.body, "Secretive Sam"
     assert_not_includes response.body, "UNIQUE-NOTE-TEXT"
     assert_not_includes response.body, catch_path(caught)
   end
 
-  # The sliders are tuned for what members see, and members see Walleye only.
-  test "the preview plots Walleye only, as the member map does" do
+  # The sliders are tuned for what members first see: Walleye, tagged included.
+  test "the preview plots Walleye and tagged walleye, not Pike, as the member map does" do
     log_catch(latitude: 49.5, longitude: -95.5)
     log_catch(species: create(:species, name: "Pike"), latitude: 48.0, longitude: -94.0)
     log_catch(species: create(:species, name: Species::TAGGED_WALLEYE_NAME), tag_number: "T100",
@@ -140,8 +146,90 @@ class Admin::Clubs::HeatMapsControllerTest < ActionDispatch::IntegrationTest
     get edit_admin_club_heat_map_path(@club)
 
     preview = css_select("#heat-map-preview").first
-    assert_equal [[49.5, -95.5]], JSON.parse(preview["data-heat-map-points-value"])
-    assert_select "p", text: /last 12 months, Walleye only, as members see it: 1 catch\./
+    assert_equal [[47.0, -93.0], [49.5, -95.5]], JSON.parse(preview["data-heat-map-points-value"]).sort
+    assert_select "p", text: /walleye catches \(tagged included\).*as members first see them: 2 catches\./
+  end
+
+  test "the page lists every offered year with a box per season, ticked where released" do
+    @club.heat_map_releases.create!(year: 2026, season: :ice)
+    sign_in_as(@admin)
+    get edit_admin_club_heat_map_path(@club)
+
+    assert_select "#heat-map-releases input[type=checkbox][name='club[released][]']", 8
+    assert_select "#released_2026-spring[checked]", 1
+    assert_select "#released_2026-ice[checked]", 1
+    assert_select "#released_2026-summer[checked]", 0
+    assert_select "#released_2026-fall[checked]", 0
+    assert_select "#released_2027-spring", 1
+    assert_select "#released_2027-spring[checked]", 0
+    assert_select "#heat-map-releases", text: /Jul 1 – Aug 31/
+    assert_select "#heat-map-releases", text: /Dec 1 – Mar 31, 2027/
+  end
+
+  test "saving releases the ticked seasons and withdraws the unticked ones" do
+    sign_in_as(@admin)
+    patch admin_club_heat_map_path(@club),
+          params: valid_params(released: ["", "2026-summer", "2027-spring", "2027-ice"])
+
+    assert_redirected_to admin_club_path(@club)
+    assert_equal [[2026, :summer], [2027, :ice], [2027, :spring]], @club.reload.heat_map_released.sort
+  end
+
+  test "saving with every season unticked releases nothing" do
+    sign_in_as(@admin)
+    patch admin_club_heat_map_path(@club), params: valid_params(released: [""])
+
+    assert_equal [], @club.reload.heat_map_released
+  end
+
+  test "a save that leaves the list out does not touch what is released" do
+    sign_in_as(@admin)
+    patch admin_club_heat_map_path(@club), params: valid_params
+
+    assert_equal [[2026, :spring]], @club.reload.heat_map_released
+  end
+
+  test "only the years on offer and the four seasons can be released, and nothing is duplicated" do
+    @club.heat_map_releases.create!(year: 2026, season: :summer)
+    sign_in_as(@admin)
+    patch admin_club_heat_map_path(@club),
+          params: valid_params(released: ["", "2026-spring", "2026-summer", "1999-spring", "2090-ice", "2026-april",
+                                          "banana", "2026-", "-spring", "2026-spring-extra"])
+
+    assert_equal [[2026, :spring], [2026, :summer]], @club.reload.heat_map_released.sort
+  end
+
+  test "releasing a season is what shows it to members" do
+    log_catch(latitude: 49.5, longitude: -95.5, captured_at_device: Time.zone.local(2026, 7, 10))
+    member = create(:user, club: @club)
+    @club.update!(heat_map_enabled: true)
+    sign_in_as(member)
+    get heat_map_catches_path
+    assert_equal [], JSON.parse(css_select("#heat-map").first["data-heat-map-points-value"])
+
+    sign_in_as(@admin)
+    patch admin_club_heat_map_path(@club), params: valid_params(released: ["", "2026-spring", "2026-summer"])
+
+    sign_in_as(member)
+    get heat_map_catches_path
+    assert_equal [[49.5, -95.5]], JSON.parse(css_select("#heat-map").first["data-heat-map-points-value"])
+  end
+
+  test "a failed save keeps the releases as they were" do
+    sign_in_as(@admin)
+    patch admin_club_heat_map_path(@club), params: valid_params(heat_map_radius: "999", released: ["", "2026-fall"])
+
+    assert_response :unprocessable_entity
+    assert_equal [[2026, :spring]], @club.reload.heat_map_released
+  end
+
+  test "only a site admin can release a season" do
+    organizer = create(:user, club: @club, role: :organizer)
+    sign_in_as(organizer)
+    patch admin_club_heat_map_path(@club), params: valid_params(released: ["", "2026-fall"])
+
+    assert_response :forbidden
+    assert_equal [[2026, :spring]], @club.reload.heat_map_released
   end
 
   test "the preview works while the switch is off" do

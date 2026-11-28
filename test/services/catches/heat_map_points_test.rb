@@ -108,4 +108,70 @@ class Catches::HeatMapPointsTest < ActiveSupport::TestCase
     log_catch
     assert_equal [], points(club: nil)
   end
+
+  test "periods keep a catch caught on any day of any of them, ends included" do
+    Time.use_zone(ZONE) do
+      spring = Catches::HeatMapSeasons.period(2026, :spring)
+      ice = Catches::HeatMapSeasons.period(2026, :ice)
+      rows = {
+        "first day of spring, 00:05" => [true,  Time.zone.local(2026, 5, 1, 0, 5)],
+        "last day of spring, 23:55"  => [true,  Time.zone.local(2026, 6, 30, 23, 55)],
+        "last day of April"          => [false, Time.zone.local(2026, 4, 30, 23, 55)],
+        "first day of summer"        => [false, Time.zone.local(2026, 7, 1, 0, 5)],
+        "December, ice 2026"         => [true,  Time.zone.local(2026, 12, 25, 12)],
+        "February, ice 2026"         => [true,  Time.zone.local(2027, 2, 10, 12)],
+        "last day of ice"            => [true,  Time.zone.local(2027, 3, 31, 23, 55)],
+        "first day of April, after"  => [false, Time.zone.local(2027, 4, 1, 0, 5)]
+      }
+
+      rows.each do |label, (expected, at)|
+        Catch.delete_all
+        log_catch(captured_at_device: at)
+        assert_equal (expected ? 1 : 0), points(from: nil, to: nil, periods: [spring, ice]).size, label
+      end
+    end
+  end
+
+  test "an empty list of periods or bands matches nothing, and nil matches everything" do
+    log_catch
+    assert_equal [], points(from: nil, to: nil, periods: [])
+    assert_equal [], points(from: nil, to: nil, length_bands: [])
+    assert_equal 1, points(from: nil, to: nil, periods: nil, length_bands: nil).size
+  end
+
+  test "periods combine with species and with the date range" do
+    log_catch(captured_at_device: Time.zone.local(2026, 9, 10, 12))
+    log_catch(species: @pike, captured_at_device: Time.zone.local(2026, 9, 10, 12))
+    fall = Catches::HeatMapSeasons.period(2026, :fall)
+
+    assert_equal 1, points(species_ids: [@walleye.id], periods: [fall]).size
+    assert_equal 2, points(periods: [fall]).size
+    assert_equal 0, points(periods: [fall], to: Date.new(2026, 9, 5)).size
+  end
+
+  # 45, 55 and 61 cm are 17.72, 21.65 and 24.02 inches as the column stores
+  # them; a fish on a boundary is in the band above it.
+  test "length bands: every length lands in exactly one band, on the boundary too" do
+    lengths = {
+      "under_45" => [10, 17.71],
+      "45_55" => [17.72, 20, 21.64],
+      "55_61" => [21.65, 23, 24.01],
+      "over_61" => [24.02, 30, 45]
+    }
+    lengths.each_value { |inches| inches.each { |length| log_catch(length_inches: length, latitude: length) } }
+
+    lengths.each do |key, inches|
+      assert_equal inches.map(&:to_f).sort, points(length_bands: [key]).map(&:first).sort, key
+    end
+    assert_equal lengths.values.flatten.size, points(length_bands: lengths.keys).size
+    assert_equal lengths.values.flatten.size, points(length_bands: nil).size
+  end
+
+  test "length bands combine as OR" do
+    log_catch(length_inches: 15, latitude: 1.0)
+    log_catch(length_inches: 30, latitude: 2.0)
+    log_catch(length_inches: 20, latitude: 3.0)
+
+    assert_equal [1.0, 2.0], points(length_bands: %w[under_45 over_61]).map(&:first).sort
+  end
 end

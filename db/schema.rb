@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_09_27_120000) do
+ActiveRecord::Schema[8.1].define(version: 2026_11_28_200000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -238,6 +238,16 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_27_120000) do
     t.index ["tournament_entry_id"], name: "index_entry_questionnaires_on_tournament_entry_id", unique: true
     t.index ["tournament_id"], name: "index_entry_questionnaires_on_tournament_id"
     t.index ["updated_by_user_id"], name: "index_entry_questionnaires_on_updated_by_user_id"
+  end
+
+  create_table "heat_map_releases", force: :cascade do |t|
+    t.bigint "club_id", null: false
+    t.datetime "created_at", null: false
+    t.integer "season", null: false
+    t.datetime "updated_at", null: false
+    t.integer "year", null: false
+    t.index ["club_id", "year", "season"], name: "index_heat_map_releases_on_club_id_and_year_and_season", unique: true
+    t.index ["club_id"], name: "index_heat_map_releases_on_club_id"
   end
 
   create_table "judge_actions", force: :cascade do |t|
@@ -598,6 +608,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_09_27_120000) do
   add_foreign_key "entry_questionnaires", "tournaments", on_delete: :cascade
   add_foreign_key "entry_questionnaires", "users", column: "submitted_by_user_id", on_delete: :nullify
   add_foreign_key "entry_questionnaires", "users", column: "updated_by_user_id", on_delete: :nullify
+  add_foreign_key "heat_map_releases", "clubs"
   add_foreign_key "judge_actions", "catches"
   add_foreign_key "judge_actions", "users", column: "judge_user_id"
   add_foreign_key "push_subscriptions", "users"

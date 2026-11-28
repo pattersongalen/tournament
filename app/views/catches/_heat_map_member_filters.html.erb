@@ -1,0 +1,86 @@
+<%# A member's filters: Walleye or Pike, the released years and seasons, and for
+    Walleye the length bands. Only what a site admin has released is offered. %>
+<% filters = @member_filters %>
+<% small_button = "px-3 py-1.5 rounded bg-slate-700 active:bg-slate-600 text-white text-xs font-medium" %>
+<% toggle_on = "bg-blue-600 text-white" %>
+<% toggle_off = "bg-slate-700 text-slate-200 active:bg-slate-600" %>
+
+<%= form_with url: heat_map_catches_path, method: :get, class: "bg-slate-800 rounded-xl p-4 mb-4" do %>
+  <%= hidden_field_tag :filtered, "1", id: nil %>
+
+  <%# One or the other: each button sends the whole form with its own species. %>
+  <div id="heat-map-species" role="group" aria-label="Species" class="grid grid-cols-2 gap-2 mb-1">
+    <% Catches::HeatMapMemberFilters::GROUPS.each do |value, label| %>
+      <% active = filters.group == value %>
+      <button type="submit" name="group" value="<%= value %>" id="species_<%= value %>" aria-pressed="<%= active %>"
+              class="h-12 rounded-lg font-semibold <%= active ? toggle_on : toggle_off %>"><%= label %></button>
+    <% end %>
+  </div>
+  <p class="text-slate-400 text-xs mb-4">Walleye includes tagged walleye.</p>
+
+  <% if filters.nothing_released? %>
+    <p id="heat-map-none-released" class="text-sm text-slate-300 mb-2">No heat map data has been released yet.</p>
+  <% else %>
+    <fieldset id="heat-map-years" data-controller="check-all" class="mb-4">
+      <legend class="text-sm text-slate-300 mb-2">Years</legend>
+      <%= hidden_field_tag "years[]", "", id: nil %>
+      <div class="flex flex-wrap gap-x-4 gap-y-2 mb-3">
+        <% filters.available_years.each do |year| %>
+          <label class="flex items-center gap-2 text-slate-100">
+            <%= check_box_tag "years[]", year, filters.years.include?(year),
+                  id: "year_#{year}", class: "h-5 w-5", data: { check_all_target: "box" } %>
+            <span><%= year %></span>
+          </label>
+        <% end %>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" data-action="check-all#all" class="<%= small_button %>">Select all</button>
+        <button type="button" data-action="check-all#none" class="<%= small_button %>">Select none</button>
+      </div>
+    </fieldset>
+
+    <fieldset id="heat-map-seasons" data-controller="check-all" class="mb-4">
+      <legend class="text-sm text-slate-300 mb-2">Season</legend>
+      <%= hidden_field_tag "seasons[]", "", id: nil %>
+      <div class="flex flex-wrap gap-x-4 gap-y-2 mb-3">
+        <% filters.available_seasons.each do |season| %>
+          <label class="flex items-center gap-2 text-slate-100">
+            <%= check_box_tag "seasons[]", season, filters.seasons.include?(season),
+                  id: "season_#{season}", class: "h-5 w-5", data: { check_all_target: "box" } %>
+            <span><%= Catches::HeatMapSeasons::LABELS.fetch(season) %>
+              <span class="text-slate-400 text-xs">(<%= Catches::HeatMapSeasons::SPANS.fetch(season) %>)</span></span>
+          </label>
+        <% end %>
+      </div>
+      <div class="flex gap-2">
+        <button type="button" data-action="check-all#all" class="<%= small_button %>">Select all</button>
+        <button type="button" data-action="check-all#none" class="<%= small_button %>">Select none</button>
+      </div>
+    </fieldset>
+
+    <% if filters.walleye? %>
+      <fieldset id="heat-map-lengths" data-controller="check-all" class="mb-4">
+        <legend class="text-sm text-slate-300 mb-2">Walleye length</legend>
+        <%# Marks the list as sent, so unticking every band is told apart from
+            the list being absent (the page was on Pike). %>
+        <%= hidden_field_tag "lengths[]", "", id: nil %>
+        <div class="flex flex-wrap gap-x-4 gap-y-2 mb-3">
+          <% Catches::HeatMapLengthBands::KEYS.each do |key| %>
+            <label class="flex items-center gap-2 text-slate-100">
+              <%= check_box_tag "lengths[]", key, filters.bands.include?(key),
+                    id: "length_#{key}", class: "h-5 w-5", data: { check_all_target: "box" } %>
+              <span><%= Catches::HeatMapLengthBands.label(key) %></span>
+            </label>
+          <% end %>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" data-action="check-all#all" class="<%= small_button %>">Select all</button>
+          <button type="button" data-action="check-all#none" class="<%= small_button %>">Select none</button>
+        </div>
+      </fieldset>
+    <% end %>
+
+    <button type="submit" name="group" value="<%= filters.group %>"
+            class="block w-full h-12 px-6 rounded-lg bg-blue-600 active:bg-blue-700 text-white font-semibold">Update map</button>
+  <% end %>
+<% end %>

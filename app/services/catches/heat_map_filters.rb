@@ -1,33 +1,51 @@
 module Catches
   # Turns the heat map page's query params into safe filter values. Nothing a
   # member types can raise: an invalid value falls back to its default, and a
-  # reversed range is swapped.
+  # reversed range is swapped. This is the site admin's full set; members get
+  # HeatMapMemberFilters.
   class HeatMapFilters
     DEFAULT_SPAN = 12.months
     # catches.length_inches is decimal(5,2); anything above this cannot match
     # and a larger number would overflow the comparison.
     LENGTH_CAP = 999.0
 
-    attr_reader :species_ids, :min_length, :max_length, :from, :to
+    attr_reader :species_ids, :min_length, :max_length, :from, :to, :years, :seasons, :bands
 
-    def self.from_params(params, species:, today: ::Date.current)
-      new(params, species: species, today: today)
+    # `years` are the years the page offers as boxes.
+    def self.from_params(params, species:, today: ::Date.current, years: [])
+      new(params, species: species, today: today, years: years)
     end
 
-    def initialize(params, species:, today:)
+    def initialize(params, species:, today:, years: [])
+      @available_years = years
       @species_ids = parse_species(params, species)
       @min_length, @max_length = [parse_length(params[:min_length]), parse_length(params[:max_length])]
       @min_length, @max_length = @max_length, @min_length if @min_length && @max_length && @min_length > @max_length
       @from = parse_date(params[:from]) || (today - DEFAULT_SPAN)
       @to = parse_date(params[:to]) || today
       @from, @to = @to, @from if @from > @to
+      filtered = params[:filtered].present?
+      @years = ticked(params, :years, years, filtered) { |value| Integer(value, exception: false) }
+      @seasons = ticked(params, :seasons, HeatMapSeasons::SEASONS, filtered) do |value|
+        value.to_sym if HeatMapSeasons::SEASONS.map(&:to_s).include?(value)
+      end
+      @bands = ticked(params, :lengths, HeatMapLengthBands::KEYS, filtered) { |value| value }
     end
 
+    # Ticking every year and every season is no restriction at all, so it also
+    # keeps the catches that belong to no season (April). Likewise for bands.
     def to_query
-      { species_ids: species_ids, min_length: min_length, max_length: max_length, from: from, to: to }
+      { species_ids: species_ids, min_length: min_length, max_length: max_length, from: from, to: to,
+        periods: periods, length_bands: bands.size == HeatMapLengthBands::KEYS.size ? nil : bands }
     end
 
     private
+
+    def periods
+      return nil if years.size == @available_years.size && seasons.size == HeatMapSeasons::SEASONS.size
+
+      years.product(seasons).map { |year, season| HeatMapSeasons.period(year, season) }
+    end
 
     # The form sends a hidden filtered=1. With it, the ticked boxes are the
     # whole truth (none ticked means none shown). Without it, this is a first
@@ -40,6 +58,19 @@ module Catches
       return [] unless ticked.is_a?(::Array)
 
       all_ids & ticked.filter_map { |value| Integer(value, exception: false) if value.is_a?(::String) }
+    end
+
+    # Same rule as species, for a list of boxes: everything on a first visit,
+    # and only what was ticked once the form has been sent. The form always
+    # sends a blank entry with the list, so a link that leaves the list out
+    # altogether (an older bookmark) is told apart from every box unticked.
+    def ticked(params, key, allowed, filtered)
+      return allowed unless filtered && params.key?(key)
+
+      values = params[key]
+      return [] unless values.is_a?(::Array)
+
+      allowed & values.filter_map { |value| yield(value) if value.is_a?(::String) }
     end
 
     def parse_length(value)

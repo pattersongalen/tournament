@@ -32,6 +32,30 @@
     </div>
   </div>
 
+  <div id="heat-map-releases" class="bg-slate-800 rounded-xl border border-slate-700 p-6 mb-6">
+    <h2 class="text-xl font-semibold text-white mb-1">Seasons members can see</h2>
+    <p class="text-slate-400 text-sm mb-4">Tick a season to release it. Members only get the years and seasons ticked here, so the next season stays hidden until you decide. Catches in April belong to no season, and only you can see them.</p>
+    <%# Always posted, so unticking every box is told apart from the page not sending the list. %>
+    <%= hidden_field_tag "club[released][]", "", id: nil %>
+
+    <% @years.each do |year| %>
+      <fieldset class="mb-4">
+        <legend class="text-sm font-semibold text-slate-200 mb-2"><%= year %></legend>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-2">
+          <% Catches::HeatMapSeasons::SEASONS.each do |season| %>
+            <% value = "#{year}-#{season}" %>
+            <label class="flex items-center gap-2 text-slate-100">
+              <%= check_box_tag "club[released][]", value, @released.include?([year, season]),
+                    id: "released_#{value}", class: "h-5 w-5" %>
+              <span><%= Catches::HeatMapSeasons::LABELS.fetch(season) %>
+                <span class="text-slate-400 text-xs">(<%= Catches::HeatMapSeasons::SPANS.fetch(season) %><%= season == :ice ? ", #{year + 1}" : "" %>)</span></span>
+            </label>
+          <% end %>
+        </div>
+      </fieldset>
+    <% end %>
+  </div>
+
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
     <div class="bg-slate-800 rounded-xl border border-slate-700 p-6">
       <h2 class="text-xl font-semibold text-white mb-1">Heat size</h2>
@@ -58,7 +82,7 @@
 
     <div>
       <h2 class="text-xl font-semibold text-white mb-1">Preview</h2>
-      <p class="text-slate-400 text-sm mb-4">This club's catches from the last 12 months, Walleye only, as members see it: <%= pluralize(@points.size, "catch") %>.</p>
+      <p class="text-slate-400 text-sm mb-4">This club's walleye catches (tagged included) from the seasons released above, as members first see them: <%= pluralize(@points.size, "catch") %>. Release changes show here once saved.</p>
       <%# Coordinates only, as on the member page. %>
       <div id="heat-map-preview"
            class="relative isolate w-full aspect-[3/4] max-h-[70vh] rounded-xl overflow-hidden shadow-xl border border-slate-700 bg-slate-800"
@@ -66,7 +90,7 @@
            data-heat-map-settings-target="preview"
            data-heat-map-points-value="<%= @points.to_json %>"
            data-heat-map-options-value="<%= @foreign_club.heat_map_options.to_json %>"
-           data-heat-map-empty-value="This club has no catches with GPS yet.">
+           data-heat-map-empty-value="No catches to show yet. Release a season above once it has catches with GPS.">
         <div class="absolute inset-0 flex items-center justify-center text-slate-500 italic">Loading map...</div>
       </div>
     </div>
