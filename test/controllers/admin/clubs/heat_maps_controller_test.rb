@@ -232,6 +232,23 @@ class Admin::Clubs::HeatMapsControllerTest < ActionDispatch::IntegrationTest
     assert_equal [[2026, :spring]], @club.reload.heat_map_released
   end
 
+  test "the settings and the releases save together: a release that fails rolls the settings back" do
+    sign_in_as(@admin)
+    HeatMapRelease.before_create { raise ActiveRecord::StatementInvalid, "boom" }
+
+    assert_raises(ActiveRecord::StatementInvalid) do
+      patch admin_club_heat_map_path(@club),
+            params: valid_params(heat_map_radius: "40", released: ["", "2026-spring", "2026-summer"])
+    end
+
+    @club.reload
+    assert_equal 25, @club.heat_map_radius
+    assert_equal false, @club.heat_map_enabled
+    assert_equal [[2026, :spring]], @club.heat_map_released
+  ensure
+    HeatMapRelease.reset_callbacks(:create)
+  end
+
   test "the preview works while the switch is off" do
     log_catch
     sign_in_as(@admin)

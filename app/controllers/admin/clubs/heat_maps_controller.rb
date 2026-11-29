@@ -8,8 +8,10 @@ class Admin::Clubs::HeatMapsController < Admin::Clubs::BaseController
   end
 
   def update
-    if @foreign_club.update(heat_map_params)
-      sync_releases
+    # One transaction: the settings and the released seasons save together or
+    # not at all.
+    saved = Club.transaction { @foreign_club.update(heat_map_params).tap { |ok| sync_releases if ok } }
+    if saved
       redirect_to admin_club_path(@foreign_club), notice: "Heat map settings saved."
     else
       # Keep the messages, drop the rejected values: the sliders and the
@@ -44,7 +46,8 @@ class Admin::Clubs::HeatMapsController < Admin::Clubs::BaseController
     Catches::HeatMapSeasons.years_for(@foreign_club).product(seasons).each do |pair|
       year, season = pair
       if wanted.include?(pair)
-        @foreign_club.heat_map_releases.create!(year: year, season: season) unless existing.key?(pair)
+        # create_or_find_by!: a second admin releasing the same season at the same moment is not an error.
+        @foreign_club.heat_map_releases.create_or_find_by!(year: year, season: season) unless existing.key?(pair)
       else
         existing[pair]&.destroy!
       end

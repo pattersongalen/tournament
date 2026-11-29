@@ -89,8 +89,11 @@ Business logic lives in `app/services/` using the `Module::Class` pattern with a
 - `Catches::PlaceInSlots` — Core scoring: places a catch into tournament scoring slots, broadcasts leaderboard, triggers push notifications
 - `Catches::ApplyFilters` — Applies the catch history / map filters (species, lake, length, time-of-day, month, wind, pressure, moon); shared by `CatchesController#index` and `#map`
 - `Catches::FilterBands` — Single source of truth for filter cut points (pressure bands, wind speed bins, moon-phase bins); used by both server-side filtering and the filter-bar UI
-- `Catches::HeatMapFilters` — Turns the club heat map's query params into safe, defaulted filter values (species, length, date range); invalid input falls back to a default, never raises
-- `Catches::HeatMapPoints` — The club heat map's points: `[lat, lng]` pairs for the club's catches, coordinates only, in shuffled order, from one `pluck`
+- `Catches::HeatMapFilters` — The site admin's heat map filters: query params to safe, defaulted values (species, years, seasons, length bands, length range, date range); invalid input falls back to a default, never raises
+- `Catches::HeatMapMemberFilters` — What members and organizers can ask of the heat map: Walleye (Tagged Walleye included) or Pike, the released years and seasons, and for Walleye the length bands. Only released year + season pairs ever become date ranges
+- `Catches::HeatMapSeasons` — The heat map's fishing seasons and their dates (Spring May 1–Jun 30, Summer Jul 1–Aug 31, Fall Sep 1–Nov 30, Ice Dec 1–Mar 31, counted toward the year it started; April is in none) and the years a site admin can release
+- `Catches::HeatMapLengthBands` — The Walleye length bands in cm (under 45, 45–55, 55–61, 61+; a boundary belongs to the band above) as inch bounds rounded to the catch column's two decimals
+- `Catches::HeatMapPoints` — The club heat map's points: `[lat, lng]` pairs for the club's catches, coordinates only, in shuffled order, from one `pluck`; narrowed by species, date range, season periods and length bands
 - `Leaderboards::Build` — Builds ranked leaderboard by summing active placement lengths per entry
 - `Placements::BroadcastLeaderboard` — Turbo Stream replace to the tournament channel
 - `Placements::DetectNotifications` — Detects bumped-from-slot and took-the-lead events
@@ -127,7 +130,7 @@ Test directories: `test/models/`, `test/controllers/` (including api/judges/orga
 - Enums stored as integers
 - No member self-signup; organizers add members
 - Catch photo detail pages gated to organizers/judges only
-- Other members' catch coordinates are shown rounded to 2 decimals (about 1 km). The club heat map (`/catches/heat_map`) is the one deliberate exception: it uses exact coordinates, is off per club until a site admin turns it on (`clubs.heat_map_enabled`), and sends the browser coordinates only. Only a site admin can choose its species; members and organizers see Walleye only (not Tagged Walleye), enforced in `CatchesController#heat_map`. Do not add rounding, jitter or a minimum-angler rule to it, and do not add any other catch detail to its pages, without asking first.
+- Other members' catch coordinates are shown rounded to 2 decimals (about 1 km). The club heat map (`/catches/heat_map`) is the one deliberate exception: it uses exact coordinates, is off per club until a site admin turns it on (`clubs.heat_map_enabled`), and sends the browser coordinates only. Only a site admin gets every filter. Members and organizers choose Walleye (Tagged Walleye included) or Pike, then only the years and seasons a site admin has released from the club's heat map settings (`heat_map_releases`; nothing is visible until released) and, for Walleye, a length band. This is enforced in `CatchesController#heat_map` and `Catches::HeatMapMemberFilters`, not in the form, so a hand-written query string changes nothing. Do not add rounding, jitter or a minimum-angler rule to it, and do not add any other catch detail to its pages, without asking first.
 
 ## Branching workflow
 
