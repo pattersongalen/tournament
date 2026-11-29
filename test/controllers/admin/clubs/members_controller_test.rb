@@ -162,6 +162,132 @@ class Admin::Clubs::MembersControllerTest < ActionDispatch::IntegrationTest
     assert_equal "nancy@northtown.example", @foreign_member.email
   end
 
+  def heat_map_state(user = @foreign_member)
+    user.club_memberships.find_by!(club: @foreign_club).heat_map_participation
+  end
+
+  test "the edit page offers the three heat map states, on the member's current one" do
+    sign_in_as(@admin)
+    get edit_admin_club_member_path(@foreign_club, @foreign_member)
+
+    assert_select "select[name='membership[heat_map_participation]'] option", 3
+    assert_select "select[name='membership[heat_map_participation]'] option[selected][value=not_joined]"
+
+    @foreign_member.club_memberships.find_by!(club: @foreign_club).update!(heat_map_participation: :opted_out)
+    get edit_admin_club_member_path(@foreign_club, @foreign_member)
+    assert_select "select[name='membership[heat_map_participation]'] option[selected][value=opted_out]"
+  end
+
+  test "a site admin can opt a member in, opt them out, and reset an opted-out member" do
+    sign_in_as(@admin)
+    path = admin_club_member_path(@foreign_club, @foreign_member)
+    name = { name: @foreign_member.name, email: @foreign_member.email }
+
+    patch path, params: { user: name, membership: { heat_map_participation: "joined" } }
+    assert_redirected_to admin_club_members_path(@foreign_club)
+    assert_equal "joined", heat_map_state
+
+    patch path, params: { user: name, membership: { heat_map_participation: "opted_out" } }
+    assert_equal "opted_out", heat_map_state
+
+    patch path, params: { user: name, membership: { heat_map_participation: "not_joined" } }
+    assert_equal "not_joined", heat_map_state
+  end
+
+  # The page the admin opened showed "joined"; the member opted out before the
+  # admin saved a name fix. Saving must not put them back on the map.
+  test "a form left open cannot undo a member's opt-out" do
+    membership = @foreign_member.club_memberships.find_by!(club: @foreign_club)
+    membership.update!(heat_map_participation: :joined)
+    sign_in_as(@admin)
+    get edit_admin_club_member_path(@foreign_club, @foreign_member)
+    assert_select "input[type=hidden][name='membership[heat_map_participation_was]'][value=joined]"
+
+    membership.update!(heat_map_participation: :opted_out)
+    patch admin_club_member_path(@foreign_club, @foreign_member),
+          params: { user: { name: "Renamed Nancy" },
+                    membership: { heat_map_participation: "joined", heat_map_participation_was: "joined" } }
+
+    assert_redirected_to admin_club_members_path(@foreign_club)
+    assert_equal "opted_out", heat_map_state
+    assert_equal "Renamed Nancy", @foreign_member.reload.name
+  end
+
+  test "changing the select from what the page showed does apply, even over a newer state" do
+    @foreign_member.club_memberships.find_by!(club: @foreign_club).update!(heat_map_participation: :opted_out)
+    sign_in_as(@admin)
+    patch admin_club_member_path(@foreign_club, @foreign_member),
+          params: { user: { name: @foreign_member.name },
+                    membership: { heat_map_participation: "not_joined", heat_map_participation_was: "opted_out" } }
+
+    assert_equal "not_joined", heat_map_state
+  end
+
+  test "a heat map state that is not a plain string is ignored, not an error" do
+    sign_in_as(@admin)
+    [{ heat_map_participation: ["joined"] }, { heat_map_participation: { a: "joined" } }, { heat_map_participation: "" }].each do |membership|
+      patch admin_club_member_path(@foreign_club, @foreign_member),
+            params: { user: { name: @foreign_member.name }, membership: membership }
+      assert_redirected_to admin_club_members_path(@foreign_club)
+    end
+    patch admin_club_member_path(@foreign_club, @foreign_member),
+          params: { user: { name: @foreign_member.name }, membership: "joined" }
+    assert_redirected_to admin_club_members_path(@foreign_club)
+    assert_equal "not_joined", heat_map_state
+  end
+
+  test "an update that leaves the heat map out changes nothing about it" do
+    @foreign_member.club_memberships.find_by!(club: @foreign_club).update!(heat_map_participation: :opted_out)
+    sign_in_as(@admin)
+    patch admin_club_member_path(@foreign_club, @foreign_member), params: { user: { name: "Renamed Nancy" } }
+
+    assert_equal "opted_out", heat_map_state
+    assert_equal "Renamed Nancy", @foreign_member.reload.name
+  end
+
+  test "an unknown heat map state is a 422 and saves nothing, name included" do
+    sign_in_as(@admin)
+    patch admin_club_member_path(@foreign_club, @foreign_member),
+          params: { user: { name: "Renamed Nancy" }, membership: { heat_map_participation: "banana" } }
+
+    assert_response :unprocessable_entity
+    assert_equal "not_joined", heat_map_state
+    assert_not_equal "Renamed Nancy", @foreign_member.reload.name
+  end
+
+  test "only the one member's heat map state in the one club changes" do
+    other_club_membership = create(:club_membership, user: @foreign_member, club: @admin_home_club)
+    sign_in_as(@admin)
+    patch admin_club_member_path(@foreign_club, @foreign_member),
+          params: { user: { name: @foreign_member.name }, membership: { heat_map_participation: "joined" } }
+
+    assert_equal "joined", heat_map_state
+    assert_equal "not_joined", other_club_membership.reload.heat_map_participation
+    assert_equal "not_joined", @member.club_memberships.first.heat_map_participation
+  end
+
+  test "a member cannot change their own heat map state through the admin page" do
+    sign_in_as(@organizer)
+    patch admin_club_member_path(@admin_home_club, @organizer),
+          params: { membership: { heat_map_participation: "joined" } }
+
+    assert_response :forbidden
+    assert_equal "not_joined", @organizer.club_memberships.first.heat_map_participation
+  end
+
+  test "the members list shows who joined, who has not, and who opted out" do
+    @foreign_member.club_memberships.find_by!(club: @foreign_club).update!(heat_map_participation: :joined)
+    opted_out = create(:user, club: @foreign_club, name: "Gone Gary")
+    opted_out.club_memberships.find_by!(club: @foreign_club).update!(heat_map_participation: :opted_out)
+    create(:user, club: @foreign_club, name: "New Nina")
+    sign_in_as(@admin)
+    get admin_club_members_path(@foreign_club)
+
+    assert_select "td[data-heat-map-participation=joined]", text: "Joined", count: 1
+    assert_select "td[data-heat-map-participation=opted_out]", text: "Opted out", count: 1
+    assert_select "td[data-heat-map-participation=not_joined]", text: "Not joined", count: 1
+  end
+
   test "update on a cross-club member drops admin and role from strong params" do
     sign_in_as(@admin)
     assert_not @foreign_member.admin?

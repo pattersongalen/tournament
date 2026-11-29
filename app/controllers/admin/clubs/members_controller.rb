@@ -9,11 +9,17 @@ class Admin::Clubs::MembersController < Admin::Clubs::BaseController
 
   def edit
     @user = @foreign_club.members.find(params[:id])
+    @membership = membership_for(@user)
   end
 
   def update
     @user = @foreign_club.members.find(params[:id])
-    if @user.update(edit_params)
+    @membership = membership_for(@user)
+    # The name, email and heat map state save together or not at all.
+    saved = ActiveRecord::Base.transaction do
+      (@user.update(edit_params) && @membership.update(membership_params)).tap { |ok| raise ActiveRecord::Rollback unless ok }
+    end
+    if saved
       redirect_to admin_club_members_path(@foreign_club), notice: "#{@user.name} updated."
     else
       render :edit, status: :unprocessable_entity
@@ -63,5 +69,24 @@ class Admin::Clubs::MembersController < Admin::Clubs::BaseController
 
   def edit_params
     params.require(:user).permit(:name, :email)
+  end
+
+  def membership_for(user)
+    user.club_memberships.find_by!(club_id: @foreign_club.id)
+  end
+
+  # Only the heat map state; only a site admin reaches this controller. A
+  # request that leaves it out changes nothing. The form also posts the state
+  # it was showing: if the admin did not change it, it is not applied, so a
+  # form left open while the member opted out cannot quietly put them back on
+  # the map when the admin saves a name or email.
+  def membership_params
+    attrs = params[:membership]
+    return {} unless attrs.is_a?(ActionController::Parameters)
+
+    state = attrs[:heat_map_participation]
+    return {} unless state.is_a?(String) && state.present? && state != attrs[:heat_map_participation_was]
+
+    { heat_map_participation: state }
   end
 end

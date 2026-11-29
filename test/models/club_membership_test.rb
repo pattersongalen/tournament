@@ -26,6 +26,20 @@ class ClubMembershipTest < ActiveSupport::TestCase
     assert second.valid?
   end
 
+  test "heat map participation starts not joined and takes the three states, nothing else" do
+    membership = ClubMembership.create!(user: @user, club: @club)
+    assert membership.heat_map_not_joined?
+
+    membership.update!(heat_map_participation: :joined)
+    assert membership.heat_map_joined?
+    membership.update!(heat_map_participation: :opted_out)
+    assert membership.heat_map_opted_out?
+
+    membership.heat_map_participation = "banana"
+    assert_not membership.valid?
+    assert_equal %w[not_joined joined opted_out], ClubMembership::HEAT_MAP_LABELS.keys
+  end
+
   test "active scope excludes deactivated memberships, and deactivated? reflects deactivated_at" do
     active = create(:club_membership, user: @user, club: @club)
     deactivated = create(:club_membership, user: @user, club: create(:club), deactivated_at: Time.current)
