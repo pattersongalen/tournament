@@ -36,6 +36,8 @@
 
           <div>
             <%= label_tag "membership_heat_map_participation", "Club heat map", class: "block text-sm font-semibold text-slate-300 mb-1.5" %>
+            <%# What this page showed, so saving without touching the select leaves the stored state alone. %>
+            <%= hidden_field_tag "membership[heat_map_participation_was]", @membership.heat_map_participation_in_database, id: nil %>
             <%= select_tag "membership[heat_map_participation]",
                            options_for_select(ClubMembership::HEAT_MAP_LABELS.map { |key, label| [label, key] },
                                               @membership.heat_map_participation),

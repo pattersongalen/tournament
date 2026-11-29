@@ -33,4 +33,17 @@ class Catches::HeatMapSeasonsTest < ActiveSupport::TestCase
     assert_equal [2025, 2026, 2027], Catches::HeatMapSeasons.years_for(club, today: today)
     assert_equal [2027, 2028], Catches::HeatMapSeasons.years_for(create(:club), today: Date.new(2027, 1, 5))
   end
+
+  test "a first catch in January to March is in the ice that began the year before, so that year is offered" do
+    today = Date.new(2026, 11, 28)
+    species = create(:species, name: "Walleye")
+    { Time.utc(2026, 1, 20, 18) => [2025, 2026, 2027], Time.utc(2026, 3, 31, 18) => [2025, 2026, 2027],
+      Time.utc(2026, 4, 1, 18) => [2026, 2027], Time.utc(2026, 12, 10, 18) => [2026, 2027] }.each do |caught_at, years|
+      club = create(:club)
+      create(:catch, user: create(:user, club: club), species: species, status: :synced, latitude: 49.0,
+                     longitude: -95.0, length_inches: 20, captured_at_device: caught_at)
+
+      assert_equal years, Catches::HeatMapSeasons.years_for(club, today: today), caught_at.to_s
+    end
+  end
 end
