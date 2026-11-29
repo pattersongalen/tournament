@@ -203,6 +203,9 @@ Rails.application.routes.draw do
   get "/rules", to: "rules#show", as: :rules
   patch "/me", to: "users#update", as: :me
 
+  # A member joining the club heat map, or opting out of it.
+  resource :heat_map_participation, only: [:create, :destroy]
+
   resource :notification_settings, only: [:show], controller: :notification_settings do
     collection do
       post :snooze

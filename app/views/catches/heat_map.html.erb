@@ -28,3 +28,12 @@
 </div>
 
 <p id="heat-map-count" class="text-slate-400 text-sm mt-2">Showing <%= pluralize(@points.size, "catch") %></p>
+
+<% if current_membership.heat_map_joined? %>
+  <div id="heat-map-opt-out" class="mt-6 border-t border-slate-700 pt-4">
+    <p class="text-slate-400 text-sm mb-2">Your catches are on this map. If you opt out they come off it and you lose access. Only a site admin can let you back in.</p>
+    <%= button_to "Opt out of the heat map", heat_map_participation_path, method: :delete,
+          data: { turbo_confirm: "Opt out of the heat map? Your catches come off it and you lose access to it. Only a site admin can let you back in." },
+          class: "h-11 px-4 rounded-lg bg-slate-700 active:bg-slate-600 text-slate-100 text-sm font-medium" %>
+  </div>
+<% end %>

@@ -56,11 +56,12 @@ class CatchesController < ApplicationController
   # coordinates. It exists only while a site admin has the club's switch on;
   # otherwise this is a 404, the same as a page that was never built.
   #
-  # A site admin gets every filter. Everyone else, organizers included, picks
-  # Walleye (tagged walleye too) or Pike, then only the years and seasons a
-  # site admin has released and, for Walleye, a length band. What they can
-  # reach is limited here, not in the form, so a hand-written query string
-  # changes nothing.
+  # A site admin gets every filter, on every member's catches. Everyone else,
+  # organizers included, must have joined the map (and sees only the catches
+  # of members who joined), picks Walleye (tagged walleye too) or Pike, then
+  # only the years and seasons a site admin has released and, for Walleye, a
+  # length band. What they can reach is limited here, not in the form, so a
+  # hand-written query string changes nothing.
   def heat_map
     @species = Species.in_log_order
     if current_user.admin?
@@ -70,6 +71,11 @@ class CatchesController < ApplicationController
       @points = Catches::HeatMapPoints.call(club: current_club, **@filters.to_query)
     else
       @species_filterable = false
+      # No map and no points until the member has joined. A member who has
+      # not joined is offered the choice; one who opted out is told only a
+      # site admin can let them back in.
+      return render :heat_map_join unless current_membership.heat_map_joined?
+
       @member_filters = Catches::HeatMapMemberFilters.from_params(
         params, released: current_club.heat_map_released, species: @species
       )

@@ -132,6 +132,23 @@ class Catches::HeatMapPointsTest < ActiveSupport::TestCase
     end
   end
 
+  test "participants_only keeps the catches of joined members and nobody else's" do
+    joined = create(:user, club: @club)
+    lurker = create(:user, club: @club)
+    gone = create(:user, club: @club)
+    [[joined, :joined], [gone, :opted_out]].each do |user, state|
+      user.club_memberships.find_by!(club: @club).update!(heat_map_participation: state)
+    end
+    log_catch(user: joined, latitude: 1.0)
+    log_catch(user: lurker, latitude: 2.0)
+    log_catch(user: gone, latitude: 3.0)
+    log_catch(latitude: 4.0)
+
+    assert_equal [1.0, 2.0, 3.0, 4.0], points.map(&:first).sort
+    assert_equal [1.0, 2.0, 3.0, 4.0], points(participants_only: false).map(&:first).sort
+    assert_equal [1.0], points(participants_only: true).map(&:first)
+  end
+
   test "an empty list of periods or bands matches nothing, and nil matches everything" do
     log_catch
     assert_equal [], points(from: nil, to: nil, periods: [])

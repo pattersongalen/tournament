@@ -27,6 +27,12 @@ class Catches::HeatMapMemberFiltersTest < ActiveSupport::TestCase
     assert_nil f.to_query[:length_bands]
   end
 
+  test "members always get participants only, whatever they ask for" do
+    [{}, { group: "pike" }, { participants_only: "false", filtered: "1" }, { all_members: "1" }].each do |params|
+      assert_equal true, filters(params).to_query[:participants_only], params.inspect
+    end
+  end
+
   test "Pike is Pike alone, and ignores length bands" do
     f = filters(group: "pike", filtered: "1", lengths: ["", "over_61"])
 

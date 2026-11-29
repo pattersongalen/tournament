@@ -17,6 +17,7 @@ class HeatMapSystemTest < ApplicationSystemTestCase
     @club.update!(heat_map_enabled: true)
     @member = create(:user, club: @club)
     @angler = create(:user, club: @club)
+    [@member, @angler].each { |user| user.club_memberships.find_by!(club: @club).update!(heat_map_participation: :joined) }
     @walleye = create(:species, name: "Walleye")
     @pike = create(:species, name: "Pike")
     # Members only see released seasons. Release them all, and date catches

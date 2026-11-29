@@ -1,0 +1,24 @@
+<%# What a member sees instead of the map until they have joined it. No points,
+    no filters: nothing about anyone's catches is on this page. %>
+<div class="flex items-center justify-between mt-4 mb-4">
+  <h1 class="text-2xl font-semibold">Club heat map</h1>
+  <%= link_to "My map", map_catches_path, class: "text-blue-400 font-medium" %>
+</div>
+
+<% if current_membership.heat_map_opted_out? %>
+  <div id="heat-map-opted-out" class="bg-slate-800 rounded-xl p-4">
+    <p class="text-slate-100 mb-2">You've opted out of the club heat map, so your catches are not on it and you can't open it.</p>
+    <p class="text-slate-400 text-sm">Only a site admin can let you back in. Ask one to reset it for you.</p>
+  </div>
+<% else %>
+  <div id="heat-map-join" class="bg-slate-800 rounded-xl p-4">
+    <p class="text-slate-100 mb-3">The heat map shows where the club has caught fish. It is made of the club members' catches, so to see it you add your own.</p>
+    <ul class="text-slate-300 text-sm list-disc list-inside mb-3">
+      <li>Members who have joined can see the exact spot of each of your catches. No names or other details are shown.</li>
+      <li>You can opt out at any time. Your catches then come off the map and you lose access to it.</li>
+      <li>Once you've opted out, only a site admin can let you back in.</li>
+    </ul>
+    <%= button_to "Join the heat map", heat_map_participation_path, method: :post,
+          class: "block w-full h-12 px-6 rounded-lg bg-blue-600 active:bg-blue-700 text-white font-semibold" %>
+  </div>
+<% end %>

@@ -13,10 +13,10 @@
     <div class="p-6">
       <%= form_with model: @user, url: admin_club_member_path(@foreign_club, @user), scope: :user, method: :patch, local: true,
                     class: "space-y-6" do |f| %>
-        <% if @user.errors.any? %>
+        <% if @user.errors.any? || @membership.errors.any? %>
           <div class="bg-red-900/40 border border-red-800 rounded-lg p-4">
             <ul class="text-red-400 text-sm list-disc list-inside">
-              <% @user.errors.full_messages.each do |m| %><li><%= m %></li><% end %>
+              <% (@user.errors.full_messages + @membership.errors.full_messages).each do |m| %><li><%= m %></li><% end %>
             </ul>
           </div>
         <% end %>
@@ -32,6 +32,16 @@
             <%= f.label :email, class: "block text-sm font-semibold text-slate-300 mb-1.5" %>
             <%= f.email_field :email,
                               class: "w-full h-11 px-4 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 focus:ring-2 focus:ring-blue-500 outline-none transition-all" %>
+          </div>
+
+          <div>
+            <%= label_tag "membership_heat_map_participation", "Club heat map", class: "block text-sm font-semibold text-slate-300 mb-1.5" %>
+            <%= select_tag "membership[heat_map_participation]",
+                           options_for_select(ClubMembership::HEAT_MAP_LABELS.map { |key, label| [label, key] },
+                                              @membership.heat_map_participation),
+                           id: "membership_heat_map_participation",
+                           class: "w-full h-11 px-4 rounded-lg bg-slate-900 border border-slate-700 text-slate-100 focus:ring-2 focus:ring-blue-500 outline-none transition-all" %>
+            <p class="text-xs text-slate-400 mt-1.5">Only joined members' catches are on the members' map, and only joined members can open it. Choosing "Not joined" lets an opted-out member join again on their own.</p>
           </div>
         </div>
 

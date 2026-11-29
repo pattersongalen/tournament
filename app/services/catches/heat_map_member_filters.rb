@@ -39,9 +39,10 @@ module Catches
       @released.empty?
     end
 
-    # The keyword arguments HeatMapPoints takes. Pike has no length bands.
+    # The keyword arguments HeatMapPoints takes. Pike has no length bands,
+    # and members only ever see the catches of members who joined the map.
     def to_query
-      { species_ids: species_ids, periods: periods,
+      { species_ids: species_ids, periods: periods, participants_only: true,
         length_bands: walleye? && bands.size < HeatMapLengthBands::KEYS.size ? bands : nil }
     end
 

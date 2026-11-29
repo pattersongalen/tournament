@@ -8,15 +8,18 @@ module Catches
   # Every narrowing option is optional and they combine with AND. `periods`
   # (date ranges) and `length_bands` (HeatMapLengthBands keys) each match a
   # catch that falls in ANY of their entries; an empty list matches nothing.
+  # `participants_only` keeps only the catches of members who joined the map.
   class HeatMapPoints
     def self.call(club:, species_ids:, from: nil, to: nil, min_length: nil, max_length: nil,
-                  periods: nil, length_bands: nil)
+                  periods: nil, length_bands: nil, participants_only: false)
       return [] if club.nil? || species_ids.empty?
       return [] if periods&.empty? || length_bands&.empty?
 
-      members = ::ClubMembership.with_active_user
-                                .where(club_id: club.id)
-                                .select("club_memberships.user_id")
+      memberships = ::ClubMembership.with_active_user.where(club_id: club.id)
+      # Members see only the catches of members who joined the heat map; a
+      # site admin sees the whole club.
+      memberships = memberships.where(heat_map_participation: :joined) if participants_only
+      members = memberships.select("club_memberships.user_id")
 
       scope = ::Catch.where(user_id: members)
                      .where.not(latitude: nil)

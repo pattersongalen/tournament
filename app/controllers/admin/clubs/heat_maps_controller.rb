@@ -55,13 +55,15 @@ class Admin::Clubs::HeatMapsController < Admin::Clubs::BaseController
   end
 
   # The member page's default view: Walleye (tagged included), every released
-  # season. The sliders are tuned against the map members will actually get.
+  # season. The sliders are tuned against the map members will actually get,
+  # on every member's catches: few may have joined yet, and an admin tuning
+  # the heat should not need them to.
   def load_preview
     @years = Catches::HeatMapSeasons.years_for(@foreign_club)
     @released = @foreign_club.heat_map_released
     member_view = Catches::HeatMapMemberFilters.from_params(
       ActionController::Parameters.new, released: @released, species: Species.all.to_a
     )
-    @points = Catches::HeatMapPoints.call(club: @foreign_club, **member_view.to_query)
+    @points = Catches::HeatMapPoints.call(club: @foreign_club, **member_view.to_query, participants_only: false)
   end
 end

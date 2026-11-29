@@ -13,6 +13,12 @@ class CatchesHeatMapTest < ActionDispatch::IntegrationTest
     @walleye = create(:species, name: "Walleye")
     @pike = create(:species, name: "Pike")
     @site_admin = create(:user, club: @club, admin: true, name: "Admin Ada")
+    # Everyone starts not joined; most tests below are about the joined map.
+    [@member, @angler].each { |user| join(user) }
+  end
+
+  def join(user, state = :joined)
+    user.club_memberships.find_by!(club: @club).update!(heat_map_participation: state)
   end
 
   def log_catch(**overrides)
@@ -27,6 +33,7 @@ class CatchesHeatMapTest < ActionDispatch::IntegrationTest
 
   test "access: who can open the page, by club switch" do
     organizer = create(:user, club: @club, role: :organizer)
+    join(organizer)
 
     { "member" => @member, "organizer" => organizer, "site admin" => @site_admin }.each do |label, user|
       sign_in_as(user)
@@ -151,6 +158,7 @@ class CatchesHeatMapTest < ActionDispatch::IntegrationTest
     log_catch(species: tagged,   latitude: 3.0, tag_number: "X1795")
     log_catch(species: perch,    latitude: 4.0)
     organizer = create(:user, club: @club, role: :organizer)
+    join(organizer)
 
     { "member" => @member, "organizer" => organizer }.each do |label, user|
       sign_in_as(user)
@@ -173,6 +181,7 @@ class CatchesHeatMapTest < ActionDispatch::IntegrationTest
 
   test "members and organizers get a Walleye or Pike button, and none of the admin's other filters" do
     organizer = create(:user, club: @club, role: :organizer)
+    join(organizer)
 
     { "member" => @member, "organizer" => organizer }.each do |label, user|
       sign_in_as(user)
@@ -313,6 +322,82 @@ class CatchesHeatMapTest < ActionDispatch::IntegrationTest
     sign_in_as(@site_admin)
     get heat_map_catches_path
     assert_equal 1, points_on_page.size
+  end
+
+  test "a member who has not joined gets the join page: no map, no points, no filters" do
+    log_catch(latitude: 49.123456, longitude: -95.654321)
+    newcomer = create(:user, club: @club, name: "Newcomer Nat")
+    sign_in_as(newcomer)
+    get heat_map_catches_path
+
+    assert_response :success
+    assert_select "#heat-map-join"
+    assert_select "button", text: "Join the heat map"
+    assert_select "#heat-map", 0
+    assert_select "form[method=get]", 0
+    assert_select "input[name='years[]']", 0
+    assert_not_includes response.body, "49.123456"
+    assert_not_includes response.body, "Secretive Sam"
+  end
+
+  test "a member who opted out gets a note, not the map or a way back in" do
+    log_catch
+    opted_out = create(:user, club: @club)
+    join(opted_out, :opted_out)
+    sign_in_as(opted_out)
+    get heat_map_catches_path
+
+    assert_response :success
+    assert_select "#heat-map-opted-out", text: /Only a site admin can let you back in/
+    assert_select "#heat-map", 0
+    assert_select "button", text: "Join the heat map", count: 0
+  end
+
+  test "organizers have to join too" do
+    organizer = create(:user, club: @club, role: :organizer)
+    log_catch
+    sign_in_as(organizer)
+    get heat_map_catches_path
+    assert_select "#heat-map-join"
+    assert_select "#heat-map", 0
+
+    join(organizer)
+    get heat_map_catches_path
+    assert_select "#heat-map"
+    assert_equal 1, points_on_page.size
+  end
+
+  test "members see only the catches of members who joined; a site admin sees everyone's" do
+    lurker = create(:user, club: @club)
+    gone = create(:user, club: @club)
+    join(gone, :opted_out)
+    log_catch(latitude: 1.0)
+    log_catch(user: lurker, latitude: 2.0)
+    log_catch(user: gone, latitude: 3.0)
+
+    sign_in_as(@member)
+    get heat_map_catches_path
+    assert_equal [1.0], points_on_page.map(&:first)
+
+    sign_in_as(@site_admin)
+    get heat_map_catches_path
+    assert_equal [1.0, 2.0, 3.0], points_on_page.map(&:first).sort
+
+    join(lurker)
+    sign_in_as(@member)
+    get heat_map_catches_path
+    assert_equal [1.0, 2.0], points_on_page.map(&:first).sort
+  end
+
+  test "joined members get an opt out button; the join page and admins' map do not" do
+    sign_in_as(@member)
+    get heat_map_catches_path
+    assert_select "#heat-map-opt-out button", text: "Opt out of the heat map"
+
+    sign_in_as(@site_admin)
+    get heat_map_catches_path
+    assert_select "#heat-map"
+    assert_select "#heat-map-opt-out", 0
   end
 
   test "another club's releases never reach a member" do

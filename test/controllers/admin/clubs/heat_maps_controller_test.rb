@@ -202,6 +202,7 @@ class Admin::Clubs::HeatMapsControllerTest < ActionDispatch::IntegrationTest
   test "releasing a season is what shows it to members" do
     log_catch(latitude: 49.5, longitude: -95.5, captured_at_device: Time.zone.local(2026, 7, 10))
     member = create(:user, club: @club)
+    [member, @angler].each { |user| user.club_memberships.find_by!(club: @club).update!(heat_map_participation: :joined) }
     @club.update!(heat_map_enabled: true)
     sign_in_as(member)
     get heat_map_catches_path
