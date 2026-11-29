@@ -1,0 +1,107 @@
+<%# A site admin's filters: every species, years, seasons, length bands, an
+    exact length range and a date range. Members get _heat_map_member_filters. %>
+<% input_classes = "w-full h-12 rounded-lg bg-slate-800 border border-slate-700 px-3 text-base text-slate-100" %>
+<% small_button = "px-3 py-1.5 rounded bg-slate-700 active:bg-slate-600 text-white text-xs font-medium" %>
+
+<%= form_with url: heat_map_catches_path, method: :get, class: "bg-slate-800 rounded-xl p-4 mb-4" do %>
+  <%= hidden_field_tag :filtered, "1", id: nil %>
+
+  <fieldset data-controller="check-all" class="mb-4">
+    <legend class="text-sm text-slate-300 mb-2">Species</legend>
+    <div class="flex flex-wrap gap-x-4 gap-y-2 mb-3">
+      <% @species.each do |species| %>
+        <label class="flex items-center gap-2 text-slate-100">
+          <%= check_box_tag "species[]", species.id, @filters.species_ids.include?(species.id),
+                id: "species_#{species.id}", class: "h-5 w-5",
+                data: { check_all_target: "box" } %>
+          <span><%= species.name %></span>
+        </label>
+      <% end %>
+    </div>
+    <div class="flex gap-2">
+      <button type="button" data-action="check-all#all" class="<%= small_button %>">Select all</button>
+      <button type="button" data-action="check-all#none" class="<%= small_button %>">Select none</button>
+    </div>
+  </fieldset>
+
+  <fieldset id="heat-map-years" data-controller="check-all" class="mb-4">
+    <legend class="text-sm text-slate-300 mb-2">Years</legend>
+    <%= hidden_field_tag "years[]", "", id: nil %>
+    <div class="flex flex-wrap gap-x-4 gap-y-2 mb-3">
+      <% @years.each do |year| %>
+        <label class="flex items-center gap-2 text-slate-100">
+          <%= check_box_tag "years[]", year, @filters.years.include?(year),
+                id: "year_#{year}", class: "h-5 w-5", data: { check_all_target: "box" } %>
+          <span><%= year %></span>
+        </label>
+      <% end %>
+    </div>
+    <div class="flex gap-2">
+      <button type="button" data-action="check-all#all" class="<%= small_button %>">Select all</button>
+      <button type="button" data-action="check-all#none" class="<%= small_button %>">Select none</button>
+    </div>
+  </fieldset>
+
+  <fieldset id="heat-map-seasons" data-controller="check-all" class="mb-4">
+    <legend class="text-sm text-slate-300 mb-2">Seasons <span class="text-slate-500">(April belongs to none; leave every year and season ticked to include it)</span></legend>
+    <%= hidden_field_tag "seasons[]", "", id: nil %>
+    <div class="flex flex-wrap gap-x-4 gap-y-2 mb-3">
+      <% Catches::HeatMapSeasons::SEASONS.each do |season| %>
+        <label class="flex items-center gap-2 text-slate-100">
+          <%= check_box_tag "seasons[]", season, @filters.seasons.include?(season),
+                id: "season_#{season}", class: "h-5 w-5", data: { check_all_target: "box" } %>
+          <span><%= Catches::HeatMapSeasons::LABELS.fetch(season) %></span>
+        </label>
+      <% end %>
+    </div>
+    <div class="flex gap-2">
+      <button type="button" data-action="check-all#all" class="<%= small_button %>">Select all</button>
+      <button type="button" data-action="check-all#none" class="<%= small_button %>">Select none</button>
+    </div>
+  </fieldset>
+
+  <fieldset id="heat-map-lengths" data-controller="check-all" class="mb-4">
+    <legend class="text-sm text-slate-300 mb-2">Length bands</legend>
+    <%= hidden_field_tag "lengths[]", "", id: nil %>
+    <div class="flex flex-wrap gap-x-4 gap-y-2 mb-3">
+      <% Catches::HeatMapLengthBands::KEYS.each do |key| %>
+        <label class="flex items-center gap-2 text-slate-100">
+          <%= check_box_tag "lengths[]", key, @filters.bands.include?(key),
+                id: "length_#{key}", class: "h-5 w-5", data: { check_all_target: "box" } %>
+          <span><%= Catches::HeatMapLengthBands.label(key) %></span>
+        </label>
+      <% end %>
+    </div>
+    <div class="flex gap-2">
+      <button type="button" data-action="check-all#all" class="<%= small_button %>">Select all</button>
+      <button type="button" data-action="check-all#none" class="<%= small_button %>">Select none</button>
+    </div>
+  </fieldset>
+
+  <div class="grid grid-cols-2 gap-3 mb-4">
+    <div>
+      <%= label_tag :min_length, "Min length (in)", class: "block text-sm text-slate-300 mb-1" %>
+      <%= number_field_tag :min_length, @filters.min_length&.then { |v| v.to_s.delete_suffix(".0") },
+            min: 0, step: 0.25, inputmode: "decimal", placeholder: "Any", class: input_classes %>
+    </div>
+    <div>
+      <%= label_tag :max_length, "Max length (in)", class: "block text-sm text-slate-300 mb-1" %>
+      <%= number_field_tag :max_length, @filters.max_length&.then { |v| v.to_s.delete_suffix(".0") },
+            min: 0, step: 0.25, inputmode: "decimal", placeholder: "Any", class: input_classes %>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-2 gap-3 mb-4">
+    <div>
+      <%= label_tag :from, "From", class: "block text-sm text-slate-300 mb-1" %>
+      <%= date_field_tag :from, @filters.from.iso8601, class: input_classes %>
+    </div>
+    <div>
+      <%= label_tag :to, "To", class: "block text-sm text-slate-300 mb-1" %>
+      <%= date_field_tag :to, @filters.to.iso8601, class: input_classes %>
+    </div>
+  </div>
+
+  <%= submit_tag "Update map", name: nil,
+        class: "block w-full h-12 px-6 rounded-lg bg-blue-600 active:bg-blue-700 text-white font-semibold" %>
+<% end %>

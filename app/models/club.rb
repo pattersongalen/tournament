@@ -7,6 +7,7 @@ class Club < ApplicationRecord
   has_many :rules_revisions, class_name: "ClubRulesRevision", dependent: :destroy
   has_many :notices, class_name: "ClubNotice", dependent: :destroy
   has_many :questions, class_name: "ClubQuestion", dependent: :delete_all
+  has_many :heat_map_releases, dependent: :delete_all
 
   before_create { self.questionnaires_start_at ||= Time.current }
   after_create :seed_default_questions
@@ -38,6 +39,13 @@ class Club < ApplicationRecord
       minOpacity: heat_map_min_opacity / 100.0
     }
   end
+
+  # The year + season pairs a site admin has released to members, as
+  # [year, :season] (see Catches::HeatMapSeasons).
+  def heat_map_released
+    heat_map_releases.pluck(:year, :season).map { |year, season| [year, season.to_sym] }
+  end
+
   enum :active_rules_season, { open_water: 0, ice: 1 }, prefix: true
   enum :banner_style, { info: 0, good: 1, alert: 2 }, default: :info
 

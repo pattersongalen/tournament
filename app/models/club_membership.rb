@@ -4,6 +4,17 @@ class ClubMembership < ApplicationRecord
 
   enum :role, { member: 0, organizer: 1 }
 
+  # Taking part in the club heat map (see the migration). A member can go
+  # not_joined -> joined -> opted_out on their own; only a site admin can move
+  # anyone out of opted_out. `validate: true` makes a bad value a validation
+  # error instead of an ArgumentError.
+  enum :heat_map_participation, { not_joined: 0, joined: 1, opted_out: 2 }, prefix: :heat_map, validate: true
+  HEAT_MAP_LABELS = {
+    "not_joined" => "Not joined",
+    "joined" => "Joined",
+    "opted_out" => "Opted out (only a site admin can change this)"
+  }.freeze
+
   validates :user_id, uniqueness: { scope: :club_id }
 
   scope :active, -> { where(deactivated_at: nil) }
