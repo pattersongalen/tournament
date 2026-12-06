@@ -367,6 +367,23 @@ class CatchesHeatMapTest < ActionDispatch::IntegrationTest
     assert_equal 1, points_on_page.size
   end
 
+  test "a site admin on a phone gets the members' controls and every catch, without having to join" do
+    phone = { "User-Agent" => "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) Mobile/15E148" }
+    lurker = create(:user, club: @club)
+    log_catch(latitude: 1.0)
+    log_catch(user: lurker, latitude: 2.0)
+
+    sign_in_as(@site_admin)
+    get heat_map_catches_path, headers: phone
+    assert_select "#heat-map-species button[name=group]", 2
+    assert_select "input[name='species[]']", 0
+    assert_select "#heat-map-opt-out", 0
+    assert_equal [1.0, 2.0], points_on_page.map(&:first).sort
+
+    get heat_map_catches_path
+    assert_select "input[name='species[]']"
+  end
+
   test "members see only the catches of members who joined; a site admin sees everyone's" do
     lurker = create(:user, club: @club)
     gone = create(:user, club: @club)

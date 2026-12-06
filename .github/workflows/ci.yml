@@ -2,7 +2,7 @@ name: CI
 on: [push, pull_request]
 jobs:
   test:
-    # Ruby 3.3.6 has no prebuilt binary for Ubuntu 26.04 (ubuntu-latest).
+    # Ruby 3.3 has no prebuilt binary for Ubuntu 26.04 (ubuntu-latest).
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     services:

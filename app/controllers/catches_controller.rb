@@ -64,7 +64,7 @@ class CatchesController < ApplicationController
   # hand-written query string changes nothing.
   def heat_map
     @species = Species.in_log_order
-    if current_user.admin?
+    if current_user.admin? && !phone?
       @species_filterable = true
       @years = Catches::HeatMapSeasons.years_for(current_club)
       @filters = Catches::HeatMapFilters.from_params(params, species: @species, years: @years)
@@ -74,12 +74,15 @@ class CatchesController < ApplicationController
       # No map and no points until the member has joined. A member who has
       # not joined is offered the choice; one who opted out is told only a
       # site admin can let them back in.
-      return render :heat_map_join unless current_membership.heat_map_joined?
+      return render :heat_map_join unless current_user.admin? || current_membership.heat_map_joined?
 
       @member_filters = Catches::HeatMapMemberFilters.from_params(
         params, released: current_club.heat_map_released, species: @species
       )
-      @points = Catches::HeatMapPoints.call(club: current_club, **@member_filters.to_query)
+      # A site admin on a phone gets the members' controls but, as always, every catch.
+      query = @member_filters.to_query
+      query = query.merge(participants_only: false) if current_user.admin?
+      @points = Catches::HeatMapPoints.call(club: current_club, **query)
     end
   end
 
@@ -181,6 +184,12 @@ class CatchesController < ApplicationController
   end
 
   private
+
+  # Phones get the members' heat map even for a site admin; the admin
+  # filters are laid out for the laptop.
+  def phone?
+    request.user_agent.to_s.match?(/Mobi|Android|iPhone|iPad/i)
+  end
 
   def require_heat_map_enabled!
     head :not_found unless current_club&.heat_map_enabled?

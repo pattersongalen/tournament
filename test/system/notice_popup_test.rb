@@ -94,7 +94,7 @@ class NoticePopupSystemTest < ApplicationSystemTestCase
   test "a 2000-character message leaves the acknowledge button reachable on a phone" do
     @second.destroy!
     @first.update!(message: ("All members must read this carefully. " * 60).first(2000))
-    page.driver.resize(375, 667)
+    page.current_window.resize_to(375, 667)
 
     sign_in_as(@member)
     visit root_path
