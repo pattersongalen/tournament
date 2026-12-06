@@ -6,7 +6,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 Jigoleberks Tournament PWA — a self-hosted Progressive Web App for club-scale catch-photo-release fishing tournaments. Members log catches from their phone (in-app camera, offline-capable), and a live leaderboard re-renders via Turbo Streams over Action Cable.
 
-Ruby 3.3.6, Rails 8.0, PostgreSQL 16, Hotwire (Turbo + Stimulus), Solid Queue/Cache/Cable, Tailwind CSS v4, Importmap for JS.
+Ruby 3.3.14, Rails 8.0, PostgreSQL 16, Hotwire (Turbo + Stimulus), Solid Queue/Cache/Cable, Tailwind CSS v4, Importmap for JS.
 
 ## Commands
 
