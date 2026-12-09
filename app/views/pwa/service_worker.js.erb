@@ -11,6 +11,9 @@
                "/icons/icon-180.png", "/icons/icon-192.png",
                asset_path("tailwind.css"), asset_path("leaflet.css")] +
               import_paths.select { |p| p.start_with?("/") } %>
+const APP_BUILD = <%= ::AppVersion.current.to_json.html_safe %>;
+// Match the telemetry API's build label format without changing the cache key.
+const TELEMETRY_APP_BUILD = APP_BUILD.replace(/[^A-Za-z0-9._+-]/g, "").slice(0, 80) || "unknown";
 const CACHE = <%= ("shell-" + ::AppVersion.current).to_json.html_safe %>;
 const SHELL = <%= precache.to_json.html_safe %>;
 const NAV_TIMEOUT_MS = 6000;
@@ -56,7 +59,9 @@ self.addEventListener("fetch", (event) => {
   // hang trips the fallback. The live response is NOT cached (it may contain
   // authenticated/personalized HTML).
   if (event.request.mode === "navigate") {
-    event.respondWith(navigateWithTimeout(event.request));
+    const result = navigateWithTimeout(event.request);
+    event.respondWith(result.then(({ response }) => response || offlineShell()));
+    event.waitUntil(result.then((outcome) => outcome.reason ? queueOfflineIncident(event.request, outcome) : flushOfflineTelemetry()).catch(() => {}));
     return;
   }
 
@@ -76,18 +81,116 @@ function offlineShell() {
 
 async function navigateWithTimeout(request) {
   const controller = new AbortController();
+  const started = performance.now();
   let timer;
   const timeout = new Promise((resolve) => {
-    timer = setTimeout(() => { controller.abort(); resolve(null); }, NAV_TIMEOUT_MS);
+    timer = setTimeout(() => {
+      resolve({ reason: "header_timeout" });
+      controller.abort();
+    }, NAV_TIMEOUT_MS);
   });
-  // Swallow the fetch's own rejection (including the post-timeout AbortError) so a
-  // settled race never leaves a floating unhandled rejection in the SW console. A
-  // hard network error before the timer resolves null here too -> offline shell.
-  const live = fetch(request, { signal: controller.signal }).catch(() => null);
-  const res = await Promise.race([live, timeout]);
+  const live = fetch(request, { signal: controller.signal })
+    .then((response) => ({ response }), () => ({ reason: "fetch_failed" }));
+  const result = await Promise.race([live, timeout]);
   clearTimeout(timer);
-  return res || offlineShell();
+  return { ...result, elapsed_ms: Math.round(performance.now() - started) };
 }
+
+function queueOfflineIncident(request, { reason, elapsed_ms }) {
+  const path = new URL(request.url).pathname;
+  // Store categories only, never arbitrary paths or record identifiers.
+  const route = path === "/" ? "home" : /^\/tournaments(?:\/|$)/.test(path) ? "tournament"
+    : /^\/catches(?:\/|$)/.test(path) ? "catch" : /^\/session(?:\/|$)/.test(path) ? "sign_in"
+    : /^\/(?:organizers|judges|admin)(?:\/|$)/.test(path) ? "management"
+    : path === "/rules" ? "rules" : "other";
+  return storeOfflineIncident({ id: crypto.randomUUID(), reason, route,
+    occurred_at: new Date().toISOString(), elapsed_ms,
+    deadline_ms: NAV_TIMEOUT_MS, app_build: TELEMETRY_APP_BUILD });
+}
+
+// Separate from the catch queue and from deploy-versioned Cache Storage.
+const TELEMETRY_BATCH = 20;
+const TELEMETRY_LIMIT = 100;
+const TELEMETRY_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+let telemetryFlush;
+
+async function telemetryTransaction(mode, perform) {
+  const db = await new Promise((resolve, reject) => {
+    const req = indexedDB.open("offline-navigation-telemetry", 1);
+    req.onupgradeneeded = () => req.result.createObjectStore("events", { keyPath: "id" });
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction("events", mode);
+      let result;
+      tx.oncomplete = () => resolve(result);
+      tx.onabort = () => reject(tx.error);
+      perform(tx.objectStore("events"), (value) => { result = value; });
+    });
+  } finally {
+    db.close();
+  }
+}
+
+function storeOfflineIncident(incident) {
+  return telemetryTransaction("readwrite", (store) => {
+    store.put(incident);
+    const all = store.getAll();
+    all.onsuccess = () => {
+      const sorted = all.result.sort((a, b) => b.occurred_at.localeCompare(a.occurred_at));
+      sorted.slice(TELEMETRY_LIMIT).forEach(({ id }) => store.delete(id));
+    };
+  });
+}
+
+async function uploadOfflineTelemetry(events, csrfToken, signal) {
+  const response = await fetch("/api/offline_telemetry", {
+    method: "POST", credentials: "same-origin", signal, redirect: "error",
+    headers: { "Content-Type": "application/json", "X-CSRF-Token": csrfToken },
+    body: JSON.stringify({ events })
+  });
+  // Validation is all-or-nothing. Split a rejected batch before discarding
+  // anything so valid events can still be delivered. Leave other failures queued.
+  if (response.status === 422 && events.length > 1) {
+    const midpoint = Math.floor(events.length / 2);
+    await uploadOfflineTelemetry(events.slice(0, midpoint), csrfToken, signal);
+    await uploadOfflineTelemetry(events.slice(midpoint), csrfToken, signal);
+  } else if (response.status === 204 || response.status === 422) {
+    await telemetryTransaction("readwrite", (store) => events.forEach(({ id }) => store.delete(id)));
+  }
+}
+
+function flushOfflineTelemetry() {
+  if (telemetryFlush) return telemetryFlush;
+  telemetryFlush = (async () => {
+    const events = await telemetryTransaction("readwrite", (store, done) => {
+      const all = store.getAll();
+      all.onsuccess = () => {
+        const cutoff = Date.now() - TELEMETRY_MAX_AGE_MS;
+        const recent = all.result.filter((event) => {
+          if (Date.parse(event.occurred_at) >= cutoff) return true;
+          store.delete(event.id);
+          return false;
+        });
+        done(recent.sort((a, b) => a.occurred_at.localeCompare(b.occurred_at)).slice(0, TELEMETRY_BATCH));
+      };
+    });
+    if (!events.length) return;
+    const signal = AbortSignal.timeout(10000);
+    const session = await fetch("/api/session", { cache: "no-store", credentials: "same-origin", signal });
+    if (!session.ok) return;
+    const { csrf_token } = await session.json();
+    if (!csrf_token) return;
+    await uploadOfflineTelemetry(events, csrf_token, signal);
+  })().catch(() => {}).finally(() => { telemetryFlush = null; });
+  return telemetryFlush;
+}
+
+self.addEventListener("message", (event) => {
+  if (event.data?.type === "flush-offline-telemetry") event.waitUntil(flushOfflineTelemetry());
+});
 
 self.addEventListener("sync", (event) => {
   if (event.tag === "catch-sync") {

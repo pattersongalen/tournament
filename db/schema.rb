@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_11_28_210000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_09_050000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -263,6 +263,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_11_28_210000) do
     t.index ["catch_id", "created_at"], name: "index_judge_actions_on_catch_id_and_created_at"
     t.index ["catch_id"], name: "index_judge_actions_on_catch_id"
     t.index ["judge_user_id"], name: "index_judge_actions_on_judge_user_id"
+  end
+
+  create_table "offline_navigation_events", force: :cascade do |t|
+    t.uuid "event_id", null: false
+    t.string "reason", limit: 32, null: false
+    t.string "route", limit: 32, null: false
+    t.string "app_build", limit: 80, null: false
+    t.datetime "occurred_at", null: false
+    t.integer "elapsed_ms", null: false
+    t.integer "deadline_ms", null: false
+    t.datetime "received_at", null: false
+    t.index ["event_id"], name: "index_offline_navigation_events_on_event_id", unique: true
+    t.index ["occurred_at"], name: "index_offline_navigation_events_on_occurred_at"
+    t.index ["received_at"], name: "index_offline_navigation_events_on_received_at"
   end
 
   create_table "push_subscriptions", force: :cascade do |t|

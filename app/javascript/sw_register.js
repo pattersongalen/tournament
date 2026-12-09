@@ -1,4 +1,15 @@
 if ("serviceWorker" in navigator) {
+  const requestTelemetryFlush = () => {
+    if (document.visibilityState === "visible") {
+      navigator.serviceWorker.controller?.postMessage({ type: "flush-offline-telemetry" });
+    }
+  };
+  window.addEventListener("online", requestTelemetryFlush);
+  window.addEventListener("pageshow", requestTelemetryFlush);
+  document.addEventListener("visibilitychange", requestTelemetryFlush);
+  // The origin can recover without a browser online event. Only the worker
+  // checks the network, and only if it has a queued incident.
+  window.setInterval(requestTelemetryFlush, 30000);
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("/service-worker.js").then((reg) => {
       window.__swRegistered = true;

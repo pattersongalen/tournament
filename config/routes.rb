@@ -188,6 +188,7 @@ Rails.application.routes.draw do
   end
 
   namespace :api do
+    post "offline_telemetry", to: "offline_telemetry#create"
     get "version", to: "version#show"
     resource :session, only: [:show], controller: "sessions"
     resources :catches, only: [:create]

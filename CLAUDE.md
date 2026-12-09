@@ -111,6 +111,10 @@ Business logic lives in `app/services/` using the `Module::Class` pattern with a
 
 Stimulus controllers in `app/javascript/controllers/`. Offline support via IndexedDB (`offline/db.js`) and Background Sync (`offline/sync.js`). Service worker registration in `sw_register.js`.
 
+Offline navigation diagnostics are separate from the catch queue. The service worker records header deadlines and fetch failures, with an event UUID, client UTC timestamp, elapsed time, configured deadline, route category and app build. It does not retain paths, route IDs, queries, raw errors or account identifiers. IndexedDB keeps up to 100 entries for up to seven days (expired entries are discarded on the next flush). The worker retries on navigation, foreground/online signals and periodically while a page is visible, using the signed-in session and a fresh CSRF token. The API acknowledges only after a database insert or a duplicate UUID; operations can query `OfflineNavigationEvent` by `occurred_at` and compare `received_at` to the Rails or tunnel logs. Receipt time is not proof of when service recovered. Production prunes rows after 30 days. No live rollout until an offline/reconnect test passes in Test Enviro.
+
+Worker regression tests: install `fake-indexeddb@6.2.4` into a scratch npm prefix and set `NODE_PATH` to that prefix's `node_modules`, then run `node --test test/javascript/offline_telemetry_test.cjs`. Run the ingestion tests with `docker compose run --rm web bin/rails test test/controllers/api/offline_telemetry_controller_test.rb` after preparing the test database.
+
 ## Tests
 
 Minitest with parallel execution, FactoryBot for factories, and `fixtures :all`. System tests use Cuprite + Chromium (with `--use-fake-device-for-media-stream` for camera tests).

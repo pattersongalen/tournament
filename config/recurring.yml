@@ -10,6 +10,9 @@
 #     schedule: at 5am every day
 
 production:
+  clear_old_offline_navigation_events:
+    command: "OfflineNavigationEvent.where(received_at: ...30.days.ago).in_batches.delete_all"
+    schedule: every day at 3am
   clear_solid_queue_finished_jobs:
     command: "SolidQueue::Job.clear_finished_in_batches(sleep_between_batches: 0.3)"
     schedule: every hour at minute 12
