@@ -17,6 +17,8 @@ Rails.application.routes.draw do
   end
   root "home#index"
 
+  get "/up", to: "health#show"
+
   get "/manifest.webmanifest", to: "pwa#manifest"
   get "/service-worker.js", to: "pwa#service_worker"
   get "/offline", to: "pwa#offline"
